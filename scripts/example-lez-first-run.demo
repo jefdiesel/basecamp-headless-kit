@@ -1,0 +1,23 @@
+# LEZ wallet: first run, the open route with a wrong path (no wallet here yet)
+cap Open the LEZ Wallet
+wait 600
+open lez_wallet_ui
+wait 3000
+cap No wallet on this computer yet: set one up
+point lezSetUpWalletButton
+wait 1200
+tap lezSetUpWalletButton
+wait 1200
+cap "I already have a wallet": a password field, no pre-filled paths
+tap lezSetupExistingCard
+wait 1800
+cap Point at the wallet files
+type lezOpenStorageField /tmp/nowhere/storage.json
+wait 400
+type lezOpenConfigField /tmp/nowhere/config.json
+wait 600
+cap A wrong path is an error you can read
+tap lezOnboardingAdvanceButton
+wait 3000
+cap
+wait 500

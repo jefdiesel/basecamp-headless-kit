@@ -1,0 +1,218 @@
+---
+name: headless-basecamp-ui
+description: Run, drive and screenshot Logos Basecamp (or any Qt/QML app with the Logos QML inspector) headlessly — on a private headless Wayland compositor, never the user's screen. Use to verify a UI change, reproduce a UI bug, test a layout at a given window size (phone 390 / tablet 700 / desktop 1280), click through screens, audit overflow and touch-target sizes, simulate touch / long-press, test desktop notifications, or run several isolated instances in parallel (multi-agent), or FILM a narrated walkthrough / demo video of a flow (cursor, captions, tap rings, offline Kokoro narration, restarts cut). Triggers: "test it headless", "screenshot Basecamp", "check it at 390", "click through", "verify the UI", "reproduce the freeze", "QML inspector", "record a demo", "film a walkthrough", "demo video", "narrated video".
+---
+
+# Headless Basecamp UI
+
+Everything here runs on a **private headless sway**, with its own Basecamp profile per run. It
+never touches the user's display (:0 / wayland-0) or their Basecamp instances. Proven on
+2026-10-22 across notifications, the phone layout, Settings, Applications and Package Manager;
+used since by multi-agent workflows (builders, reviewers and testers in parallel, each with its own run).
+
+Scripts: `scripts/` in this kit (for Claude Code, link the kit as `~/.claude/skills/headless-basecamp-ui`).
+
+| Script | What |
+|---|---|
+| `sway-up.sh [DIR]` | start (or reuse) a headless sway, 1600×900, no input devices; prints the env |
+| `bc-run.sh start\|restart\|stop\|term` | an isolated Basecamp on it: `RUN=` (required), `PORT=`, `BIN=`, `PROFILE=`, `SHELL_SO=`, `SHELL=`, `NOTIFY=1`, `ENV=` |
+| `resize.sh RUN W H` | float + resize only that run's window (sway matches by pid) |
+| `ui.mjs <steps…>` | drive it: `list`, `obj:<name>`, `props:<name>`, `eval:<js>`, `on:<name>::<js>`, `keys:<text>`, `touch:<name>:<ms>`, `xy:x,y`, `shot:<png>`, `wait:<ms>` |
+| `app-audit.mjs W H <rootObjectName>` | overflow past the right edge + tap targets < 44, in scene coordinates |
+| `montage.py out.png a.png b.png …` | side by side at real relative widths |
+| `demo.sh <script.demo> <name>` | film a walkthrough: record, drive, burn in captions + tap rings (`DEMO_OUT`) |
+| `fake_notifyd.py` | a stand-in `org.freedesktop.Notifications` (used by `NOTIFY=1`) |
+
+**Paths** (set in the environment or as `KEY=VALUE` lines in `~/.config/basecamp-headless-kit/env`; the
+environment wins): `HEADLESS_ROOT` (compositor + runs, default `$TMPDIR/basecamp-headless`; runs copy whole
+profiles, so give it room), `LOGOS_INSPECTOR_FRAMEWORK` (logos-qt-mcp's `framework.mjs`, default
+`$HEADLESS_ROOT/result-mcp/test-framework/framework.mjs`), `DEMO_TTS_DIR` (the Kokoro model files, default
+`~/.local/share/kokoro`) and `DEMO_PYTHON` (a python with `kokoro_onnx`), `DEMO_FONT` (captions; default: the
+system's bold sans).
+
+## Recipe
+
+The drivers need the inspector's JS client (logos-qt-mcp's `test-framework/framework.mjs`):
+`nix build "path:<basecamp>#logos-qt-mcp" -o $HEADLESS_ROOT/result-mcp` and
+`export LOGOS_INSPECTOR_FRAMEWORK=$HEADLESS_ROOT/result-mcp/test-framework/framework.mjs`
+(default: `$HEADLESS_ROOT/result-mcp/…`).
+
+```bash
+S=<kit>/scripts
+export RUN=mytest PORT=3780 QML_INSPECTOR_PORT=3780 SHOTS=$HEADLESS_ROOT/my-shots; mkdir -p $SHOTS
+# 1. a build WITH the inspector (and your DS / module overrides):
+#    nix build "path:<basecamp>#bin-bundle-dir-inspector" --override-input logos-design-system "<ds>" -o $HEADLESS_ROOT/res-bundle
+#    nix build "path:<basecamp>#main-ui-plugin"           --override-input logos-design-system "<ds>" -o $HEADLESS_ROOT/res-mainui
+env BIN=$HEADLESS_ROOT/res-bundle/bin/LogosBasecamp PROFILE=<a user dir with modules/plugins> \
+    SHELL_SO=$HEADLESS_ROOT/res-mainui/shell-packages/basecampium/main_ui.so SHELL=basecampium \
+    $S/bc-run.sh start
+$S/resize.sh $RUN 390 844
+node $S/ui.mjs list                                   # find objectNames
+node $S/ui.mjs obj:newTab.sys:settings wait:2000 shot:settings-390.png
+node $S/app-audit.mjs 390 844 settings.sectionsCompact
+$S/bc-run.sh stop
+```
+Then **Read the PNGs**. A report with empty lists is not a look.
+
+## Rules (each one cost a debugging cycle)
+
+**Isolation**
+- One `RUN` + `PORT` per agent/instance. `bc-run.sh` refuses to start without `RUN`; `stop`
+  only kills processes whose command line has that run's exact `--user-dir`.
+- **Never `pkill -f <pattern>`** where the pattern appears in your own command: it kills your
+  shell (exit 144). Match the binary path / exact user dir with `ps … | awk`.
+- Never run tests on the user's display or kill their instances; they're on `wayland-0` /
+  `~/.local/share/Logos` / their own `--user-dir`.
+
+**Rendering**
+- Use the Wayland compositor, not `QT_QPA_PLATFORM=offscreen`: the software backend draws every
+  `LogosIcon` blank (it tints through `MultiEffect`). The Basecamp bundle brings mesa; for bare
+  apps (e.g. the DS responsive lab) pass mesa's llvmpipe (`__EGL_VENDOR_LIBRARY_FILENAMES`,
+  `LIBGL_DRIVERS_PATH`, `GALLIUM_DRIVER=llvmpipe`, see the lab's `shot.sh`).
+- sway tiles windows to the full output: `resize.sh` floats them. Several runs share one
+  compositor, so always resize by run (pid), never `[app_id=…]`.
+- `QT_FORCE_STDERR_LOGGING=1` (set by `bc-run.sh`): without a tty Qt logs to journald and QML
+  errors vanish.
+
+**Driving**
+- Input from outside (wtype, wlrctl virtual pointer, `swaymsg seat cursor`) does **not** reach
+  the app reliably on a headless seat. Drive everything through the inspector.
+- **Click by objectName** (`obj:`), never by visible text: text matches silently hit another
+  item ("Notifications" in the shell vs. in Settings).
+- QML errors: `grep -E "Failed to (compile|load)|\.qml:[0-9]+.*(Error|TypeError|ReferenceError)|unavailable" $HEADLESS_ROOT/headless-ui-runs/$RUN/run.log`.
+  "Failed to load module canberra-gtk-module" is GTK noise, not a QML error.
+- `findByProperty` returns hidden duplicates (a screen can be instantiated twice); `ui.mjs`
+  takes the first *visible* match. `list` geometry is **parent-relative**: use `app-audit.mjs`
+  for anything about the window edge.
+- Hosted screens (Package Manager, `ui_qml` apps) run in **their own QML engine** with their own
+  `Theme`: `eval:` runs in the first engine; use `on:<objectName>::<js>` to reach another.
+- `on:` wraps the JS as `return (<js>)`, so it takes ONE expression. For several statements use
+  an IIFE: `on:basecampHome.root::(function(){ var m = shell.search('ada', {}); return m.count })()`.
+- **Open a sideloaded `ui_qml` app with `eval:backend.loadUiModule('<name>')`.**
+  `backend.openApp` goes through the catalog and does nothing for an app copied into `plugins/`.
+- `keys:` types text only. For Esc / Back call the handler through `on:` and say so.
+- Touch: `touch:<name>:<ms>` uses QtTest's `TestCase.touchEvent` (real touch events through
+  the window system). Start the app with QtTest importable:
+  `ENV="QML_IMPORT_PATH=<dir containing a QtTest symlink to the nix qtdeclarative qml/QtTest>"`.
+  It still isn't a finger on glass; list what the user should try on a touchscreen.
+
+**State**
+- **QML `LocalStorage` is NOT isolated by `--user-dir`.** `QtQuick.LocalStorage` writes to
+  `~/.local/share/Logos/LogosBasecamp/QML/OfflineStorage/` (the user's real Basecamp data), shared by
+  every run AND the user's own Basecamp. A test that queues data there (e.g. feedback_ui's unsent
+  queue) can be picked up and SENT by the user's real Basecamp later. After such a test, stop the run
+  and delete your test rows from that sqlite (found 2026-11-11 testing feedback_ui).
+- The Basecampium shell may already be **installed in the profile** (`plugins/basecampium`)
+  and that copy wins over the bundle's: pass `SHELL_SO` or you're testing the old shell.
+- Theme density is saved in settings: every run gets a fresh config dir (`bc-run.sh` does it);
+  set density inside the right engine (`on:<name>::Theme.setDensity("touch")`).
+- Rebuilt but nothing changed? nix may serve a cached result: check the bundle's out path
+  changed or `strings` the plugin for a new symbol before shooting.
+
+- **Keep a base profile and never test in it.** `cp -a <base> $HEADLESS_ROOT/<run>-profile` per run,
+  then install your test apps into the copy (`plugins/<name>/`). A run writes to its profile, and a
+  shared base that drifts makes every later result suspect.
+- **Two `ui_qml` apps that ship a QML file with the same name collide:** the second app picks up
+  the first app's file, the sandbox blocks it ("Blocked QML file import … [plugin=<other>]") and
+  the view fails with "Type X unavailable". It looks like a broken app but is a host bug; give
+  shared files per-app names (`WalletStubApp.qml`).
+- **nix only sees git-tracked files**: in a dirty tree run `git add -A` before every build, and
+  always build with `--no-eval-cache`, or nix can hand back the previous result with your edit
+  missing. Then check the out path changed.
+- A role app (Settings, home, search) gets the host's `shell` object only while it claims or holds
+  the role; evaluate role APIs `on:` that app's root, not with `eval:` in the shell's engine.
+
+**Debugging a freeze**
+- Every inspector command timing out = the UI thread is blocked. Check the process CPU (`top`):
+  ~90 % = an infinite loop (often a layout / binding ping-pong across a width threshold); ~0 % =
+  a modal dialog or a deadlock. `gdb -p` is blocked by `ptrace_scope`, so **bisect builds**:
+  run the same steps on the previous build to find the commit.
+
+**Notifications**
+- `NOTIFY=1` runs a fake notification daemon on a private D-Bus. Its log is
+  `$HEADLESS_ROOT/headless-ui-runs/$RUN/notifyd.log`. Click a desktop notification with
+  `gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications --method org.test.Control.Click <id> default`
+  (with `DBUS_SESSION_BUS_ADDRESS` from `$R/bus`). App focus on Wayland needs a real activation
+  token, so confirm "brings Basecamp to the front" on the user's GNOME.
+
+## Filming a walkthrough (demo video with captions and tap rings)
+
+The same driving, filmed: `demo.sh` records the run's window, plays a small script, then burns in
+captions, an arrow cursor that glides (0.8 s, smootherstep ease along a slight arc, drawn at 30 fps
+over the 10 fps app frames) to each thing it points at, opens or types into, and a
+ring on every click. Built 2026-11-27; first clip: LEZ wallet first run, 16 s, 190 KB.
+
+```bash
+export DEMO_OUT=$HEADLESS_ROOT/my-demos; mkdir -p $DEMO_OUT        # + RUN/PORT/QML_INSPECTOR_PORT/LOGOS_INSPECTOR_FRAMEWORK as above
+$S/resize.sh $RUN 1280 800                                       # the recorder crops to the window at 20,20 1280x800
+$S/demo.sh my-flow.demo my-flow                                  # → $DEMO_OUT/my-flow.final.mp4 (+ .mp4 raw, .events timeline)
+```
+Script (`scripts/example-lez-first-run.demo` is a real one), one step a line:
+`cap <text>` (empty hides it) · `open <module>` (the app's sidebar icon, else Applications → its tile) ·
+`point <objectName>` (move only) · `tap <objectName>` (move, click, ring) · `type <objectName> <text>`
+(move, click, then letter by letter) · `do <any ui.mjs step>` (not shown) · `wait <ms>`.
+The cursor (`demo_cursor.png`, 19×30, about a 24 px theme cursor; regenerate with `demo_mkcursor.py`)
+glides to every point/tap/type/open target, so it moves between the things it uses.
+Copy finished clips somewhere dated (`YYYY-MM-DD-<what>.mp4`). Then **look at it**: a contact sheet of the tap moments,
+`ffmpeg -i X.final.mp4 -vf "select='eq(n\,72)+eq(n\,123)',scale=640:-1,tile=2x2" -frames:v 1 -vsync vfr sheet.png`.
+
+**Narration** (`DEMO_NARRATE=1`): every `cap` and `say <text>` line (`say` = spoken, no caption) is voiced
+BEFORE filming with the local Kokoro model (`demo_voice.py`, offline, CPU, ~0.5 s a line; `DEMO_TTS_DIR`, default `~/.local/share/kokoro`),
+so the driver knows each line's length: every on-screen step waits until the line before it has been
+spoken, and the voice is mixed into `<name>.final.mp4` (`<name>.silent.mp4` keeps the silent cut).
+`DEMO_VOICE` (default `af_heart`; 54 voices, e.g. `am_michael`, `bf_emma`), `DEMO_SPEED`, and
+`DEMO_PRONOUNCE=<file>` of `word=spoken` lines on top of the built-in list (LEZ → "L E Z", PUK, RLN, LGX,
+RPC, ETH …), so captions keep the written form. Example: `scripts/example-lez-first-run-narrated.demo`.
+Captions are spoken too; keep them short and put the explaining sentence in `say`.
+
+### Writing the demo script (Alisher's review rules, 2026-11-27)
+
+- **Open with what it is:** the PR (number, repo, one line of what it does) and the **real** Basecamp build
+  filmed. The films run on the inspector build, not a release: say "a development build from main of
+  <date>" (`git -C <basecamp src> log -1`), and name the release it was hand-tested on, if it was.
+- **Captions are signposts, narration is speech.** Captions are read, not heard (they are not spoken unless
+  `DEMO_SPEAK_CAPS=1`), so they can be short and numbered ("2 · Open another wallet", "PR #65 · Basecamp dev
+  build (main 7c6c7f5)"). Narration goes in `say`, written to be heard: full sentences, numbers and versions
+  as words ("sixty-five", "zero point three point two"), no symbols, no list numbers, and never a repeat of
+  the caption's words. Say what happens on screen and why it matters ("the field is cleared, so nothing typed
+  is left behind"), one idea a line, one or two sentences.
+- **Show each behaviour once.** If the same error shows in the same place twice, cut the second; show it again
+  only on another route, and say it's the same answer.
+- **Cut the waits.** Restarts go in a `run` step: its span is cut from the video (0.4 s kept so the app is
+  seen going away), and every later caption, move, tap and line shifts back with it.
+- **Use real data, never a real secret in the script.** Film on a copy of a real wallet/profile; type
+  passwords with `typefile` from a 0600 file, and delete the file after.
+- **Check before delivering:** a contact sheet at every result (each error, each screen change), and that the
+  narration over it says what the frame shows. A mismatch is a bug (the 5.5 s clock drift was found this way).
+
+What each piece does, and why (each cost a try):
+- **Frames come from `grim`** (10 fps, ~25 ms a frame) via `demo_rec.sh`, joined by ffmpeg. `wf-recorder` on
+  the headless output captured ONE frame: it records on damage, which the headless output doesn't report.
+- **Captions and rings are burned in afterwards** (`demo_burn.py`, ffmpeg drawtext + overlay), not drawn by
+  injected QML: Basecamp's window is several QQuickWidgets (sidebar, content, the app in ui-host), so an
+  overlay injected into one covers only that piece.
+- **Frames are placed at their real capture times** (`demo_rec.sh` logs each frame's time and builds an ffconcat
+  list), and the events use the recording's own clock (`<name>.t0`): grim averages ≈9.7 fps, and a fixed
+  10 fps drifted 5.5 s over a 3-minute film (the narration said "the card asks again" over the dashboard).
+- New steps for longer films: `typefile <field> <file>` (a password from a 0600 file, never in the script or
+  log), `tapxy <x> <y> <ui step>` (a native widget with no objectName, e.g. a tab's ×), `run <shell>` (restart
+  the app mid-film; stop helpers by `XDG_DATA_HOME`, and resize again after).
+- **The cursor is drawn afterwards too** (`demo_cursor.png`, tip at its top-left, overlaid with a piecewise
+  x/y expression over the `move` events): the headless seat has no pointer to film.
+- **A ring goes at `mapToGlobal(width/2, height/2)`** of the tapped item: on Wayland that is window
+  coordinates. A click's reported x,y is in its own widget's space (off by the sidebar and tab strip, ~90,33).
+- `-t <length>` on the encode: the looped ring image is an endless input and `-shortest` doesn't stop a
+  filter graph (the first encode ran away to 25 MB).
+- In an `on:` IIFE use `(function(){ … }).call(this)`, or `this` is lost; and no `//` comments in a script
+  passed through `on:`/`eval:`, it is flattened to one line.
+
+**On real hardware** (a Keycard in a reader, proven 2026-11-27): copy only the needed modules into a test
+profile, install keycard_module from a CLEAN `lgx-portable` (the live copy, with the system libpcsclite swapped
+in, fails the dev build's content-hash check), and pass `ENV="LD_PRELOAD=/usr/lib/x86_64-linux-gnu/libpcsclite.so.1"`
+so it talks to the host pcscd. Close the main Basecamp first (one holder of the reader). Keep a PIN in a 0600
+file read by the driver, never on a printed command line; delete it after.
+
+## Done means
+You looked at the screenshots, the audit is clean (or every finding is explained), the run is
+stopped, and anything only a human can check (real touch, real GNOME focus, look and feel) is
+listed for the user as a short "please try" list.

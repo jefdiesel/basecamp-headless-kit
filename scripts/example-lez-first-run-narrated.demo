@@ -1,0 +1,23 @@
+# LEZ wallet first run, narrated (DEMO_NARRATE=1): short captions, fuller spoken lines.
+say This is the LEZ wallet in Basecamp, on a computer with no wallet yet.
+cap Open the LEZ Wallet
+open lez_wallet_ui
+wait 2500
+cap No wallet here yet: set one up
+point lezSetUpWalletButton
+say With nothing saved, there is one way in.
+tap lezSetUpWalletButton
+wait 1000
+cap "I already have a wallet"
+tap lezSetupExistingCard
+say Opening a wallet you already have asks for its files and its password. Nothing is filled in for you.
+wait 800
+cap Point at the wallet files
+type lezOpenStorageField /tmp/nowhere/storage.json
+type lezOpenConfigField /tmp/nowhere/config.json
+cap A wrong path is an error you can read
+tap lezOnboardingAdvanceButton
+wait 800
+say A wrong path doesn't fail silently: the app says which file it could not find.
+wait 1500
+cap
