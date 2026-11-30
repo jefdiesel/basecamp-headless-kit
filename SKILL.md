@@ -20,6 +20,7 @@ Scripts: `scripts/` in this kit (for Claude Code, link the kit as `~/.claude/ski
 | `ui.mjs <steps…>` | drive it: `list`, `obj:<name>`, `props:<name>`, `eval:<js>`, `on:<name>::<js>`, `keys:<text>`, `touch:<name>:<ms>`, `xy:x,y`, `shot:<png>`, `wait:<ms>` |
 | `app-audit.mjs W H <rootObjectName>` | overflow past the right edge + tap targets < 44, in scene coordinates |
 | `montage.py out.png a.png b.png …` | side by side at real relative widths |
+| `state-strip.sh film.mp4 x y w h` | one crop per second of a state element (chip, banner), tiled: every frame must pass the acceptance check (GUIDE rule 6) |
 | `demo.sh <script.demo> <name>` | film a walkthrough: record, drive, burn in captions + tap rings (`DEMO_OUT`) |
 | `fake_notifyd.py` | a stand-in `org.freedesktop.Notifications` (used by `NOTIFY=1`) |
 

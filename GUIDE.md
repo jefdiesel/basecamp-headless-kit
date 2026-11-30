@@ -43,6 +43,12 @@ waits until the line before it has been spoken. Finished clips: `~/Documents/Vid
 3. Show each behaviour once; cut waits (restarts) with `run`.
 4. Real data (a copy), never a real secret in the script; delete the secret file after.
 5. Check a contact sheet at every result against what the narration says over it.
+6. **Every frame passes the acceptance check, not just the sampled ones.** For each element that
+   carries state (a status chip, a banner, a button label), run `scripts/state-strip.sh <film> x y w h`
+   (one crop per second, time-stamped) and read the strip. Any second where it shows a state you
+   would not accept in a screenshot (a red "Not connected" during a normal reconnect, a stuck "0%")
+   is a bug: fix the app and re-film. Don't cut around it. A 16-frame contact sheet missed an 11 s
+   red chip in the Monero film (2026-11-30).
 
 ## Verification
 
