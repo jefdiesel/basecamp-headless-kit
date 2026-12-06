@@ -246,6 +246,65 @@ in, fails the dev build's content-hash check), and pass `ENV="LD_PRELOAD=/usr/li
 so it talks to the host pcscd. Close the main Basecamp first (one holder of the reader). Keep a PIN in a 0600
 file read by the driver, never on a printed command line; delete it after.
 
+## macOS
+
+On macOS the test Basecamp opens as a **visible desktop window** next to the user's real Basecamp — no
+sway, no `grim`, no `setsid`, no `ss`, no GNU coreutils. Every macOS script and `demo.sh` runs under stock
+`/bin/bash` (3.2) with Homebrew `node` + `ffmpeg`, `clang` (Xcode CLT), and stdlib `python3`.
+
+| Script | What |
+|---|---|
+| `mac/bc-run-mac.sh start\|restart\|stop\|term` | isolated Basecamp on macOS (`RUN=` required, `PORT=`, `BIN=`, `PROFILE=`, `SHELL_SO=`, `SHELL=`, `CONF=`, `ENV=`; builds `prefs-shim.dylib`, refuses hardened-runtime `BIN`, busy `PORT`, and `NOTIFY=1`) |
+| `mac/prefs-shim.c` | `DYLD_INSERT_LIBRARIES` shim compiled to `$HEADLESS_ROOT/prefs-shim.dylib`; rewrites `com.logos.*` / `co.logos.*` `CFPreferences` domains to `<id>.bhk-$BHK_PREFS_SUFFIX` |
+| `mac/check-isolation.sh [snapshot\|check]` | read-only check of real `~/Library`, live `cfprefsd` domain content (`defaults export <domain> -`), and `basecamp://` LaunchServices; ignores `.bhk-*` (listed as test domains); lists `$R/home/Library`; exit 1 on any `CHANGED` |
+| `mac/resize-mac.sh RUN W H` | move to `{20, 40}` and resize by pid via `osascript` / System Events; `W` and `H` are in **points** |
+| `mac/demo_rec_mac.sh start\|stop <name>` | default `DEMO_REC` on macOS: captures ~10 fps PNG frames via `mac/rec.mjs` + inspector `screenshot()` (whole window, geometry ignored, works even when covered) |
+| `mac/coords.mjs <selector>` | used by `demo.sh`'s `centre()` on macOS: converts `mapToGlobal` screen points to window pixels (`(pt - windowOrigin) * scale`) |
+
+What differs from Linux:
+- **QSettings leak & `prefs-shim.dylib`:** `HOME=$R/home` + `CFFIXED_USER_HOME=$R/home` isolate QML
+  `LocalStorage` (`$R/home/Library`) and `LOGOS_NO_SCHEME_REGISTER=1` protects LaunchServices, **but native
+  macOS `QSettings` goes through `CFPreferences` / `cfprefsd`, which ignores `HOME` and `CFFIXED_USER_HOME`**.
+  Without a shim, test writes land in the real `~/Library/Preferences/com.logos.LogosBasecamp.plist` (which
+  holds `LogosDesignSystem.theme`) and `com.logos.<app>.plist`, disturbing the user's real Basecamp.
+  `bc-run-mac.sh` compiles `mac/prefs-shim.c` into `$HEADLESS_ROOT/prefs-shim.dylib` (rebuilding when missing
+  or stale) and launches with `DYLD_INSERT_LIBRARIES` + `BHK_PREFS_SUFFIX=$RUN`, rewriting every
+  `com.logos.*` / `co.logos.*` `CFPreferences` application ID to `<id>.bhk-$RUN` while leaving Apple /
+  `NSGlobalDomain` / `kCFPreferencesAnyApplication` alone (set `ENV="BHK_PREFS_DEBUG=1"` to log each rewrite
+  once to stderr).
+- **Hardened-runtime limit:** macOS ignores `DYLD_INSERT_LIBRARIES` on hardened-runtime binaries, so `BIN`
+  must be ad-hoc signed without hardened runtime (`codesign -dv "$BIN"` shows `flags=0x2(adhoc)`, not
+  `runtime`). `bc-run-mac.sh` refuses to start if `codesign -dv` reports `runtime`.
+- **Test domains & lifecycle:** shimmed preferences live in the real `~/Library/Preferences/` as
+  `{com,co}.logos.*.bhk-$RUN.plist`. `bc-run-mac.sh stop` / `term` leaves them alone (so `restart` preserves
+  state and you can inspect them); the next fresh `bc-run-mac.sh start` for that `RUN` deletes only domains
+  ending in `.bhk-$RUN` via `defaults delete`. `mac/check-isolation.sh` checks both files and live `cfprefsd`
+  exports (`defaults export <domain> -`) for real `com.logos.*` / `co.logos.*` domains and lists `.bhk-*`
+  domains separately as test domains.
+- **Accessibility for resize:** `mac/resize-mac.sh` talks to System Events; the app running the shell
+  (Terminal, iTerm, VS Code, `sshd-keygen-wrapper`) must be enabled in **System Settings → Privacy &
+  Security → Accessibility**. Sizes are in **points** (on 2× Retina, `1280 800` yields `2560×1600` pixel
+  screenshots).
+- **No `NOTIFY=1`:** private D-Bus / `fake_notifyd.py` is Linux-only and refused on macOS.
+- **Filming:** `demo.sh` automatically selects `mac/demo_rec_mac.sh`, uses `mac/coords.mjs` for tap/cursor
+  positions in window pixels, caches narration durations in `$DEMO_OUT/voice-cache/*.dur` (no bash 4
+  `declare -A`), and falls back to `/System/Library/Fonts/Supplemental/Arial Bold.ttf` when `fc-match` is
+  missing.
+
+Run order:
+
+```bash
+S=<kit>/scripts
+export RUN=mytest PORT=3780 QML_INSPECTOR_PORT=3780 BIN=$HEADLESS_ROOT/res-bundle/bin/LogosBasecamp
+$S/mac/check-isolation.sh snapshot            # baseline real ~/Library + cfprefsd + LaunchServices
+$S/mac/bc-run-mac.sh start                    # clears .bhk-$RUN domains, builds prefs-shim.dylib, launches
+$S/mac/resize-mac.sh $RUN 1280 800            # points
+node $S/ui.mjs list
+node $S/ui.mjs obj:newTab.sys:settings wait:2000 shot:settings.png
+$S/mac/bc-run-mac.sh stop                     # leaves .bhk-$RUN test domains (next start clears them)
+$S/mac/check-isolation.sh check               # verify UNCHANGED (exit 1 on any leak) + list test domains & $R/home/Library
+```
+
 ## Done means
 You looked at the screenshots, the audit is clean (or every finding is explained), the run is
 stopped, and anything only a human can check (real touch, real GNOME focus, look and feel) is

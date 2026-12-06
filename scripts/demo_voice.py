@@ -67,7 +67,7 @@ def mix(events, src, out, cache):
         filters.append(f"[{k+1}:a]adelay={int((t + 0.1) * 1000)}:all=1[a{k}]")
         print(f"{t+0.1:6.2f}s  {dur:4.1f}s  {text}")
     m = "".join(f"[a{k}]" for k in range(len(lines))) + f"amix=inputs={len(lines)}:normalize=0,apad[aout]"
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", src, *inputs, "-filter_complex", ";".join(filters + [m]),
+    subprocess.run([os.environ.get("DEMO_FFMPEG", "ffmpeg"), "-v", "error", "-y", "-i", src, *inputs, "-filter_complex", ";".join(filters + [m]),
                     "-map", "0:v", "-map", "[aout]", "-c:v", "copy", "-c:a", "aac", "-b:a", "128k", "-shortest", out],
                    check=True)
 

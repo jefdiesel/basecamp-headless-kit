@@ -40,7 +40,7 @@ start|restart)
   fi
   env XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" WAYLAND_DISPLAY="$WAYLAND_DISPLAY" QT_QPA_PLATFORM=wayland \
       XDG_CONFIG_HOME="$R/config" XDG_CACHE_HOME="$R/cache" XDG_DATA_HOME="$R/data" QT_FORCE_STDERR_LOGGING=1 \
-      LOGOS_INSTANCE_ID=$(printf %s "$RUN" | sha1sum | cut -c1-12) QML_INSPECTOR_PORT=$PORT \
+      LOGOS_INSTANCE_ID=$(printf %s "$RUN" | sha1 | cut -c1-12) QML_INSPECTOR_PORT=$PORT \
       "${BUS[@]}" ${ENV:-} \
       setsid nohup "$BIN" --user-dir "$R/user" > "$R/run.log" 2>&1 < /dev/null &
   for i in $(seq 1 60); do ss -ltn | grep -q ":$PORT " && break; sleep 1; done

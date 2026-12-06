@@ -70,6 +70,65 @@ type lezOpenStorageField /path/storage.json
 The rules we film by (captions vs narration, show each behaviour once, cut waits, never a real secret in a
 script, check frames against the narration) are in `SKILL.md` under "Writing the demo script".
 
+## macOS
+
+On macOS there is no headless sway: the test Basecamp opens as a **normal desktop window** next to your
+real Basecamp. The macOS scripts live in `scripts/mac/` and run on stock `/bin/bash` (3.2), Homebrew `node`
+and `ffmpeg`, `clang` (Xcode Command Line Tools), and `python3` (no extra Python packages or GNU coreutils needed).
+
+What differs from Linux:
+
+- **Isolation, the QSettings leak, and the shim**: on macOS, `--user-dir` alone does not isolate
+  `~/Library/Preferences/Logos/design-system.ini`, `~/Library/Preferences/{com,co}.logos.*.plist`
+  (native `QSettings`), QML `OfflineStorage/Databases`, or the `basecamp://` LaunchServices handler.
+  `HOME=$R/home` + `CFFIXED_USER_HOME=$R/home` isolate file-based paths like QML `LocalStorage`, **but
+  macOS `QSettings` goes through `CFPreferences` / `cfprefsd`, which ignores `HOME` and `CFFIXED_USER_HOME`**
+  — without a shim, writes to `com.logos.LogosBasecamp` (including `LogosDesignSystem.theme`) and
+  `com.logos.<app>` leak into the real `~/Library/Preferences/` and affect your real Basecamp.
+  - `scripts/mac/bc-run-mac.sh` builds `scripts/mac/prefs-shim.c` into `$HEADLESS_ROOT/prefs-shim.dylib`
+    (when missing or older than the `.c`) and launches Basecamp with `DYLD_INSERT_LIBRARIES` and
+    `BHK_PREFS_SUFFIX=$RUN`. The shim interposes `CFPreferences*` calls and rewrites any `com.logos.*` /
+    `co.logos.*` domain to `<domain>.bhk-$RUN` (leaving Apple / `NSGlobalDomain` /
+    `kCFPreferencesAnyApplication` untouched; pass `ENV="BHK_PREFS_DEBUG=1"` to log each rewrite once to
+    stderr).
+  - **Hardened-runtime limit**: macOS strips `DYLD_INSERT_LIBRARIES` from binaries with hardened runtime.
+    `BIN` must be an ad-hoc build without hardened runtime (`codesign -dv "$BIN"` shows `flags=0x2(adhoc)`,
+    not `runtime`); `bc-run-mac.sh` checks `codesign -dv` and refuses to start if `runtime` is set.
+  - **Where test domains live**: shimmed preferences live in the real `~/Library/Preferences/` as
+    `{com,co}.logos.*.bhk-$RUN.plist`. `bc-run-mac.sh stop` / `term` leaves them in place (so `restart` keeps
+    them and you can inspect them); the next fresh `bc-run-mac.sh start` for that `RUN` deletes only
+    `.bhk-$RUN` domains via `defaults delete` before launching.
+  - **Verify with `scripts/mac/check-isolation.sh`**: strictly read-only on your real `~`; compares both
+    on-disk files and live `cfprefsd` content of real `com.logos.*` / `co.logos.*` domains via
+    `defaults export <domain> -` (catching writes held in `cfprefsd` before reaching disk), ignores `.bhk-*`
+    test domains (listing them separately), lists what landed under `$R/home/Library`, and exits 1 on any
+    change.
+- **Resize needs Accessibility (and uses points)**: `scripts/mac/resize-mac.sh RUN W H` moves the window
+  to `{20, 40}` and sets its size to `W × H` in **points** (on a 2× Retina display, `1280 800` produces
+  `2560×1600` pixel screenshots) via `osascript` / System Events. Grant Accessibility permission to the
+  terminal/app running it in **System Settings → Privacy & Security → Accessibility**.
+- **No `NOTIFY=1`**: the fake D-Bus notification daemon is Linux-only; `bc-run-mac.sh` refuses `NOTIFY=1`.
+- **Filming (`demo.sh`)**: on macOS, `demo.sh` automatically uses `scripts/mac/demo_rec_mac.sh` (`rec.mjs`),
+  which grabs frames from the inspector's `screenshot()` (~10 fps, whole window, geometry argument ignored,
+  works even when the window is covered), converts `mapToGlobal` screen points to window pixels via
+  `scripts/mac/coords.mjs`, and defaults the caption font to
+  `/System/Library/Fonts/Supplemental/Arial Bold.ttf` when `fc-match` is not installed.
+
+Run order:
+
+```bash
+S=./scripts
+export RUN=try PORT=3780 QML_INSPECTOR_PORT=3780 BIN=<dir>/res-bundle/bin/LogosBasecamp
+export PROFILE=<a Basecamp user dir with the modules/plugins you want>
+$S/mac/check-isolation.sh snapshot             # baseline real ~/Library + cfprefsd + LaunchServices
+$S/mac/bc-run-mac.sh start                     # clears .bhk-$RUN domains, builds prefs-shim.dylib, launches
+$S/mac/resize-mac.sh $RUN 1280 800             # size is in points
+node $S/ui.mjs list
+node $S/ui.mjs "eval:backend.loadUiModule('lez_wallet_ui')" wait:5000 shot:app.png
+$S/mac/bc-run-mac.sh stop                      # leaves .bhk-$RUN test domains (next start clears them)
+$S/mac/check-isolation.sh check                # exit 1 on any CHANGED; lists test domains + $R/home/Library
+```
+
 ## Use it from Claude Code
 
 `SKILL.md` is a Claude Code skill. Link the kit into your skills folder and the agent loads it when you ask it

@@ -32,7 +32,7 @@ with open(events, "w") as f:
         r[1] = f"{shift(float(r[1])):.2f}"
         f.write(" ".join(r) + "\n")
 keep = "+".join(f"between(t,{a:.3f},{b:.3f})" for a, b in cuts)
-subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", src, "-vf", f"select='not({keep})',setpts=N/10/TB",
+subprocess.run([os.environ.get("DEMO_FFMPEG", "ffmpeg"), "-v", "error", "-y", "-i", src, "-vf", f"select='not({keep})',setpts=N/10/TB",
                 "-r", "10", "-c:v", "libx264", "-crf", "22", "-preset", "veryfast", "-pix_fmt", "yuv420p", out],
                check=True)
 print(f"cut {sum(b - a for a, b in cuts):.1f} s in {len(cuts)} span(s)")
