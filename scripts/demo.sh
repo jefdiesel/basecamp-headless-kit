@@ -50,7 +50,7 @@ if [ "$NARRATE" = 1 ]; then   # voice every line before filming, so the run know
 fi
 speak() { local d=${DUR["$1"]:-0}; SPEAK_END=$(echo "$(now) + $d + 0.35" | bc); }
 hush() { local left; left=$(echo "$SPEAK_END - $(now)" | bc); [ "$(echo "$left > 0" | bc)" = 1 ] && sleep "$left"; return 0; }
-"$S/demo_rec.sh" start "$N" >/dev/null; T0=$(cat "$D/$N.t0"); sleep 0.6   # events share the recording's clock
+"$S/${DEMO_REC:-demo_rec.sh}" start "$N" >/dev/null; T0=$(cat "$D/$N.t0"); sleep 0.6   # events share the recording's clock
 while IFS= read -r line || [ -n "$line" ]; do
   cmd=${line%% *}; arg=${line#* }; [ "$cmd" = "$line" ] && arg=""
   case "$cmd" in
@@ -81,13 +81,16 @@ while IFS= read -r line || [ -n "$line" ]; do
            [ -n "$step" ] && ui "$step" > /dev/null; echo "tap $(now) $tx $ty" >> "$EV" ;;
     run)   hush; c0=$(now); bash -c "$arg" > /dev/null 2>&1 || echo "run failed: $arg" >&2
            echo "cut $c0 $(now)" >> "$EV" ;;   # the wait is cut from the video afterwards
+    waitfor) for i in $(seq 1 120); do [ "$(ui "on:$arg" | tail -1)" = '"true"' ] && break; sleep 0.5; done ;;
+    tapcmd) hush; sel=$(bash -c "$arg" 2>/dev/null); [ -n "$sel" ] && click "$sel" || echo "tapcmd found nothing: $arg" >&2 ;;
+    pointcmd) hush; sel=$(bash -c "$arg" 2>/dev/null); [ -n "$sel" ] && move "$sel" || echo "pointcmd found nothing: $arg" >&2 ;;
     do)    ui "$arg" > /dev/null || echo "step failed: $arg" >&2 ;;
     wait)  sleep $(echo "scale=3; $arg/1000" | bc) ;;
     ''|'#'*) ;;
   esac
 done < "$SCRIPT"
 hush; sleep 0.8; echo "end $(now)" >> "$EV"
-"$S/demo_rec.sh" stop "$N" > /dev/null
+"$S/${DEMO_REC:-demo_rec.sh}" stop "$N" > /dev/null
 python3 "$S/demo_cut.py" "$EV" "$D/$N.mp4" "$D/$N.cut.mp4" >&2
 python3 "$S/demo_burn.py" "$EV" "$D/$N.cut.mp4" "$D/$N.final.mp4" "$FONT" "$S/demo_ring.png" "$S/demo_cursor.png"
 if [ "$NARRATE" = 1 ]; then

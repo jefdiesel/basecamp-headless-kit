@@ -28,11 +28,29 @@ const evalOn = async (id, expression) => {
   if (r.error) throw new Error(r.error);
   return r.result !== undefined ? r.result : r;
 };
-const firstVisible = async (name) => {
+const firstVisible = async (sel) => {
+  // "name%text": the first visible match whose text is exactly `text` (an account row by name).
+  const pc = sel.indexOf("%");
+  if (pc > 0) {
+    const nm = sel.slice(0, pc), want = sel.slice(pc + 1);
+    for (const m of (await app.findByProperty("objectName", nm)).matches || []) {
+      try {
+        if ((await evalOn(m.id, "visible")) === true && (await evalOn(m.id, "String(text)")) === want) return m.id;
+      } catch { /* not an Item */ }
+    }
+    throw new Error(`no visible ${nm} with text ${want}`);
+  }
+  // "name@N": the Nth visible match (0-based), for repeated delegates (account rows).
+  const at = sel.lastIndexOf("@");
+  const name = at > 0 ? sel.slice(0, at) : sel;
+  let skip = at > 0 ? +sel.slice(at + 1) : 0;
   const ms = (await app.findByProperty("objectName", name)).matches || [];
   for (const m of ms) {
-    try { if ((await evalOn(m.id, "visible")) === true) return m.id; } catch { /* not an Item */ }
+    try {
+      if ((await evalOn(m.id, "visible")) === true) { if (skip === 0) return m.id; skip--; }
+    } catch { /* not an Item */ }
   }
+  if (at > 0) throw new Error(`no visible match ${sel}`);
   if (ms.length) return ms[0].id;
   throw new Error(`no object named ${name}`);
 };

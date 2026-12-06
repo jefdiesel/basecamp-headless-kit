@@ -152,6 +152,11 @@ Script (`scripts/example-lez-first-run.demo` is a real one), one step a line:
 `cap <text>` (empty hides it) · `open <module>` (the app's sidebar icon, else Applications → its tile) ·
 `point <objectName>` (move only) · `tap <objectName>` (move, click, ring) · `type <objectName> <text>`
 (move, click, then letter by letter) · `do <any ui.mjs step>` (not shown) · `wait <ms>`.
+More steps: `waitfor <objectName>::<js>` (poll until the expression is true, up to 60 s: wait for the
+**result on screen**, not for the call to return) · `tapcmd <shell>` / `pointcmd <shell>` (a shell command
+prints the selector, for a target only known at run time, such as the account just created).
+Selectors (`obj:`, `tap`, `point` …): `name@N` is the Nth visible match (repeated delegates, list rows);
+`name%text` is the first visible match whose `text` is exactly `text` (a row by its label).
 The cursor (`demo_cursor.png`, 19×30, about a 24 px theme cursor; regenerate with `demo_mkcursor.py`)
 glides to every point/tap/type/open target, so it moves between the things it uses.
 Copy finished clips somewhere dated (`YYYY-MM-DD-<what>.mp4`). Then **look at it**: a contact sheet of the tap moments,
@@ -206,6 +211,34 @@ What each piece does, and why (each cost a try):
   filter graph (the first encode ran away to 25 MB).
 - In an `on:` IIFE use `(function(){ … }).call(this)`, or `this` is lost; and no `//` comments in a script
   passed through `on:`/`eval:`, it is flattened to one line.
+
+**On a testbed with real chain state** (a funded wallet, a synced node): run Basecamp there on an Xvfb
+and film it with `DEMO_REC=demo_rec_x11.sh` (`DEMO_REC_HOST=<ssh host>`, `DEMO_REC_DISPLAY`,
+`DEMO_REC_SIZE`). The driver stays here; the inspector port is forwarded over ssh. The clocks of the
+two machines must agree.
+
+### Review rules from the LEZ app films (2026-12-05/06)
+
+- **Film it before calling it done.** Four films found five bugs the tests missed (a From field on an
+  empty account, a raw "Insufficient funds", base units in the Explorer, a button with no feedback, a
+  caption over the wrong screen). Fix, then re-shoot only the part that changed.
+- **Each caption ends with its shot.** A caption left up over the next screen says the wrong thing;
+  clear it (`cap` with no text) before the screen changes, and check each caption at its last frame.
+- **Never fake speed or state.** If a real state flashes by too fast to see ("Creating…" for half a
+  second), hold the real frame and say so in a caption ("held 2 s; it took about a second here").
+- **Say what you saw, not what was promised.** Narration gives the observed time ("about seven and a
+  half hours here"), not the spec ("about 10 hours").
+- **Waits of hours: a detached job.** For something that lands later (a bridge credit), a script polls
+  the condition, films the clip when it holds, appends it, and writes a status file; give it a
+  deadline and keep the previous cut. Check its status and frames before reporting.
+- **Splicing a re-shot part into a film:** match the state on both sides of the join (same tab, same
+  field values), keep the previous cut as `<name>.takeN.mp4`, then re-check frames against narration
+  across the whole film, not just the new part.
+- **Chain timing:** don't film a send until the wallet badge says synced; a send right after another
+  can be refused on a stale nonce. Films on a live testbed spend real state (fees, merged notes):
+  list the side effects in the report.
+- **Keep the folder to what gets posted.** Finished films only in the demos folder; old takes go to
+  an archive folder.
 
 **On real hardware** (a Keycard in a reader, proven 2026-11-27): copy only the needed modules into a test
 profile, install keycard_module from a CLEAN `lgx-portable` (the live copy, with the system libpcsclite swapped
