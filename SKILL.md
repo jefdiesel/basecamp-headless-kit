@@ -17,7 +17,7 @@ Scripts: `scripts/` in this kit (for Claude Code, link the kit as `~/.claude/ski
 | `sway-up.sh [DIR]` | start (or reuse) a headless sway, 1600×900, no input devices; prints the env |
 | `bc-run.sh start\|restart\|stop\|term` | an isolated Basecamp on it: `RUN=` (required), `PORT=`, `BIN=`, `PROFILE=`, `SHELL_SO=`, `SHELL=`, `NOTIFY=1`, `ENV=` |
 | `resize.sh RUN W H` | float + resize only that run's window (sway matches by pid) |
-| `ui.mjs <steps…>` | drive it: `list`, `obj:<name>`, `props:<name>`, `eval:<js>`, `on:<name>::<js>`, `keys:<text>`, `touch:<name>:<ms>`, `xy:x,y`, `shot:<png>`, `wait:<ms>` |
+| `ui.mjs <steps…>` | drive it: `list`, `obj:<name>`, `props:<name>`, `eval:<js>`, `on:<name>::<js>`, `keys:<text>`, `typefile:<name>:<file>`, `touch:<name>:<ms>`, `xy:x,y`, `shot:<png>`, `wait:<ms>` |
 | `app-audit.mjs W H <rootObjectName>` | overflow past the right edge + tap targets < 44, in scene coordinates |
 | `montage.py out.png a.png b.png …` | side by side at real relative widths |
 | `state-strip.sh film.mp4 x y w h` | one crop per second of a state element (chip, banner), tiled: every frame must pass the acceptance check (GUIDE rule 6) |
@@ -200,7 +200,7 @@ What each piece does, and why (each cost a try):
 - **Frames are placed at their real capture times** (`demo_rec.sh` logs each frame's time and builds an ffconcat
   list), and the events use the recording's own clock (`<name>.t0`): grim averages ≈9.7 fps, and a fixed
   10 fps drifted 5.5 s over a 3-minute film (the narration said "the card asks again" over the dashboard).
-- New steps for longer films: `typefile <field> <file>` (a password from a 0600 file, never in the script or
+- New steps for longer films: `typefile <field> <file>` (a password from a 0600 file, read by `ui.mjs` itself so it is never on a command line, never in the script or
   log), `tapxy <x> <y> <ui step>` (a native widget with no objectName, e.g. a tab's ×), `run <shell>` (restart
   the app mid-film; stop helpers by `XDG_DATA_HOME`, and resize again after).
 - **The cursor is drawn afterwards too** (`demo_cursor.png`, tip at its top-left, overlaid with a piecewise
