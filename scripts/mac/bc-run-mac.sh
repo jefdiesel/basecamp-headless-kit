@@ -155,11 +155,17 @@ start|restart)
     ${ENV:-} \
     "$BIN" --user-dir "$R/user" --new-instance > "$R/run.log" 2>&1 < /dev/null &
   APP_PID=$!
-  for i in $(seq 1 60); do
+  for i in $(seq 1 "${START_TIMEOUT:-60}"); do   # START_TIMEOUT: seconds to wait for the inspector (busy machine: raise it)
     port_listening && break
     kill -0 "$APP_PID" 2>/dev/null || break
     sleep 1
   done
+  # The listener must be this run's app: a slow, earlier start on the same port must not pass for ours.
+  LPID=$(lsof -nP -iTCP:"$PORT" -sTCP:LISTEN -t 2>/dev/null | head -1)
+  if port_listening && [ "$LPID" != "$APP_PID" ] && ! run_pids | grep -qx "$LPID"; then
+    echo "bc-run-mac.sh: port $PORT is held by pid $LPID, not this run ($APP_PID); see $R/run.log" >&2
+    exit 1
+  fi
   if port_listening; then
     echo "up: RUN=$RUN port=$PORT pid=$APP_PID log=$R/run.log"
   else
