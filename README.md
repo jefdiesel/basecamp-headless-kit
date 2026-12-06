@@ -131,6 +131,34 @@ $S/mac/check-isolation.sh check                # exit 1 on any CHANGED; lists te
 
 **No window at all:** `OFFSCREEN=1 bc-run-mac.sh start` uses Qt's offscreen platform. Clicks, `list`, screenshots and `app-audit.mjs` work, but icons (`LogosIcon`, which tints through `MultiEffect`) draw blank and the Mac title-bar strip is wrong, so use the normal window for films and anything about how icons look.
 
+## Journeys: fixed pass/fail checks of a user flow
+
+`scripts/journey.mjs` plays a journey (one command a line) against a running app and checks real outcomes after each step,
+so the same flow can be rerun every round to catch regressions. `scripts/mac/run-journeys.sh <dir> [out]` runs every
+`*.journey` in a folder, each in a fresh isolated copy, and prints a PASS/FAIL table (QML errors in the run count as a fail).
+
+```
+# profile: fresh            # or a user dir to copy; # size: 1280 800
+step Quick setup finishes onboarding
+click onboardingQuickSetupButton
+expectgone onboardingView                    # the outcome, not just the click
+expecteval backend.currentActiveSectionIndex === 0
+shot home
+```
+
+Commands: `step`, `click <sel>`, `clicktext`, `xy <x> <y>`, `set <sel> <text>`, `on <sel> :: <js>`, `eval <js>`,
+`expect <sel> :: <js>`, `expectvisible`, `expectgone`, `expecteval`, `scrollto <sel>`, `timeout <ms>`, `wait`, `shot`,
+`resize <W> <H>` (selectors: `name`, `name@N`, `name%Exact text`). The first failure stops the journey, saves
+`<journey>.FAIL.png` and names the step. Examples: `examples/journeys/`.
+
+Rules that keep journeys honest: every action is followed by a check that would fail if the action did nothing; wait for
+outcomes, not fixed sleeps; give network steps an explicit `timeout`; and if a journey fails because the app is broken,
+keep the journey and report the bug.
+
+**"Visible" means on screen.** `ui.mjs` and `journey.mjs` count an item as visible only if QML says so, its window is shown
+(a hidden Basecamp section keeps `visible: true`; only its window's visibility drops to 0) and its centre is inside the
+window and every clipping parent (a scrolled-out list row is not on screen). Use `scrollto` for rows below the fold.
+
 ## Use it from Claude Code
 
 `SKILL.md` is a Claude Code skill. Link the kit into your skills folder and the agent loads it when you ask it

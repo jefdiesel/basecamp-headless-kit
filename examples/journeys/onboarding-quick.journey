@@ -1,0 +1,35 @@
+# profile: fresh
+# size: 1280 800
+# Fresh install, quick setup: Welcome -> "Let's go" -> Basecamp home screen.
+step Welcome screen is showing on a fresh install
+expectvisible onboardingWelcome
+expectvisible onboardingQuickSetupButton
+expectvisible onboardingCustomSetupButton
+expect onboardingPages :: currentIndex === 0
+expect onboardingQuickSetupButton :: text === "Let's go"
+shot welcome
+
+step Quick setup (Lets go) finishes onboarding
+click onboardingQuickSetupButton
+expectgone onboardingQuickSetupButton
+expectgone onboardingWelcome
+expectgone onboardingView
+
+step Home screen with the sidebar is on screen
+expectvisible welcomePage.greeting
+expectvisible welcomePage.discoverApplications
+expectvisible welcomePage.managePackages
+expectvisible sidebar.section.1
+expectvisible sidebar.section.2
+expectvisible sidebar.section.3
+expecteval backend.currentActiveSectionIndex === 0
+shot home
+
+step Setup stays done: the sidebar works (open Settings, onboarding does not return)
+click sidebar.section.3
+expecteval backend.currentActiveSectionIndex === 3
+expectvisible dashboard.openUserDirectory
+expectgone welcomePage.greeting
+expectgone onboardingView
+expectgone onboardingQuickSetupButton
+shot settings
