@@ -9,12 +9,14 @@
 //   eval:<js>                  evaluate in the first QML engine's root context (e.g. backend.openApp("x",""))
 //   on:<objectName>::<js>      evaluate with `this` = the first visible match (any engine)
 //   keys:<text>                type text into the focused item
+//   typefile:<objectName>:<file>  type a secret from a file (a password) letter by letter; the secret is
+//                              never on a command line or printed (UI_TYPE_MS between letters, default 90)
 //   touch:<objectName>:<ms>    a real touch press–hold–release on the match's centre (QtTest);
 //                              needs QtTest importable in the app (ENV="QML_IMPORT_PATH=<dir with QtTest>")
 //   shot:<path.png>            screenshot of the window (relative names go to $SHOTS or cwd)
 //   wait:<ms>
 // Prints one line per step. Exit 1 on the first error.
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { FRAMEWORK } from "./_env.mjs";
@@ -81,6 +83,27 @@ try {
     } else if (kind === "on") {
       const [name, js] = arg.split("::");
       console.log(JSON.stringify(await evalOn(await firstVisible(name), `(function(){ return (${js}) }).call(this)`)));
+    } else if (kind === "typefile") {
+      // typefile:<objectName>:<file>: type a secret read from a file, letter by letter. The secret is read
+      // here, never passed as an argument, so it doesn't show in `ps` / /proc/<pid>/cmdline, and it is
+      // never printed, not even in an error.
+      const i = arg.indexOf(":");
+      if (i <= 0) throw new Error("usage: typefile:<objectName>:<file>");
+      const name = arg.slice(0, i), file = arg.slice(i + 1);
+      const id = await firstVisible(name);
+      const secret = readFileSync(file, "utf8").replace(/\n+$/, "");   // like $(cat file)
+      const ms = +(process.env.UI_TYPE_MS || 90);
+      let pre = "";
+      try {
+        for (const ch of secret) {
+          pre += ch;
+          await evalOn(id, `(function(){ this.text = ${JSON.stringify(pre)}; return "x" }).call(this)`);
+          await sleep(ms);
+        }
+      } catch {
+        throw new Error(`typefile: typing into ${name} failed (details withheld: they may contain the secret)`);
+      }
+      console.log(`typed ${[...secret].length} characters into ${name}`);
     } else if (kind === "keys") {
       console.log(JSON.stringify(await insp.send("sendKeys", { text: arg })).slice(0, 120));
     } else if (kind === "touch") {

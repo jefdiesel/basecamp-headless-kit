@@ -70,12 +70,8 @@ while IFS= read -r line || [ -n "$line" ]; do
            [ ${#steps[@]} -gt 0 ] && ui "${steps[@]}" > /dev/null ;;
     typefile) hush; f=${arg%% *}; file=${arg#* }
            click "$f" || continue
-           secret=$(cat "$file"); steps=(); pre=""
-           for ((k = 0; k < ${#secret}; k++)); do
-             pre+=${secret:k:1}; esc=${pre//\\/\\\\}; esc=${esc//\'/\\\'}
-             steps+=("on:$f::(this.text='$esc','x')" "wait:90")
-           done
-           [ ${#steps[@]} -gt 0 ] && ui "${steps[@]}" > /dev/null; secret=""; pre=""; esc=""; steps=() ;;
+           # ui.mjs reads the file itself: the secret never goes on a command line (visible in ps).
+           ui "typefile:$f:$file" > /dev/null || echo "typefile failed: $f" >&2 ;;
     tapxy) hush; read -r tx ty step <<< "$arg"
            echo "move $(now) $tx $ty" >> "$EV"; sleep $GLIDE
            [ -n "$step" ] && ui "$step" > /dev/null; echo "tap $(now) $tx $ty" >> "$EV" ;;
