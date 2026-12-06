@@ -123,19 +123,19 @@ while IFS= read -r line || [ -n "$line" ]; do
     tapxy) hush; read -r tx ty step <<< "$arg"
            echo "move $(now) $tx $ty" >> "$EV"; sleep $GLIDE
            [ -n "$step" ] && ui "$step" > /dev/null; echo "tap $(now) $tx $ty" >> "$EV" ;;
-    run)   hush; c0=$(now); bash -c "$arg" > /dev/null 2>&1 || echo "run failed: $arg" >&2
+    run)   hush; c0=$(now); bash -c "$arg" < /dev/null > /dev/null 2>&1 || echo "run failed: $arg" >&2
            echo "cut $c0 $(now)" >> "$EV" ;;   # the wait is cut from the video afterwards
     waitfor) for i in $(seq 1 120); do
                case "$(ui "on:$arg" | tail -1)" in true|'"true"') break ;; esac
                sleep 0.5
              done ;;
-    tapcmd) hush; sel=$(bash -c "$arg" 2>/dev/null); [ -n "$sel" ] && click "$sel" || echo "tapcmd found nothing: $arg" >&2 ;;
-    pointcmd) hush; sel=$(bash -c "$arg" 2>/dev/null); [ -n "$sel" ] && move "$sel" || echo "pointcmd found nothing: $arg" >&2 ;;
+    tapcmd) hush; sel=$(bash -c "$arg" < /dev/null 2>/dev/null); [ -n "$sel" ] && click "$sel" || echo "tapcmd found nothing: $arg" >&2 ;;
+    pointcmd) hush; sel=$(bash -c "$arg" < /dev/null 2>/dev/null); [ -n "$sel" ] && move "$sel" || echo "pointcmd found nothing: $arg" >&2 ;;
     do)    ui "$arg" > /dev/null || echo "step failed: $arg" >&2 ;;
     wait)  sleep $(echo "scale=3; $arg/1000" | bc) ;;
     ''|'#'*) ;;
   esac
-done < "$SCRIPT"
+done < "$SCRIPT"   # steps run with stdin from /dev/null: a step that reads stdin would eat the next lines
 hush; sleep 0.8; echo "end $(now)" >> "$EV"
 "$REC" stop "$N" > /dev/null
 python3 "$S/demo_cut.py" "$EV" "$D/$N.mp4" "$D/$N.cut.mp4" >&2

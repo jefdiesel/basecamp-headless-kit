@@ -30,6 +30,7 @@ HR=$HEADLESS_ROOT
 PORT=${PORT:-3768}
 R=$HR/headless-ui-runs/$RUN
 SHIM_SRC="$HERE/prefs-shim.c"
+WIN_SRC="$HERE/window-shim.m"   # built into the same dylib: resize from inside, no Accessibility
 SHIM_DYLIB="$HR/prefs-shim.dylib"
 
 port_listening() {
@@ -67,16 +68,16 @@ start|restart)
     echo "bc-run-mac.sh: missing $SHIM_SRC" >&2
     exit 1
   fi
-  if [ ! -f "$SHIM_DYLIB" ] || [ "$SHIM_SRC" -nt "$SHIM_DYLIB" ]; then
+  if [ ! -f "$SHIM_DYLIB" ] || [ "$SHIM_SRC" -nt "$SHIM_DYLIB" ] || [ "$WIN_SRC" -nt "$SHIM_DYLIB" ]; then
     mkdir -p "$HR"
     SHIM_TMP="$SHIM_DYLIB.tmp.$$"
     CLANG_OK=0
     if command -v xcrun >/dev/null 2>&1 && xcrun --find clang >/dev/null 2>&1; then
-      if xcrun clang -dynamiclib -arch arm64 -framework CoreFoundation -o "$SHIM_TMP" "$SHIM_SRC"; then
+      if xcrun clang -dynamiclib -arch arm64 -fobjc-arc -framework CoreFoundation -framework AppKit -o "$SHIM_TMP" "$SHIM_SRC" "$WIN_SRC"; then
         CLANG_OK=1
       fi
     elif command -v clang >/dev/null 2>&1; then
-      if clang -dynamiclib -arch arm64 -framework CoreFoundation -o "$SHIM_TMP" "$SHIM_SRC"; then
+      if clang -dynamiclib -arch arm64 -fobjc-arc -framework CoreFoundation -framework AppKit -o "$SHIM_TMP" "$SHIM_SRC" "$WIN_SRC"; then
         CLANG_OK=1
       fi
     fi
@@ -144,6 +145,7 @@ start|restart)
     XDG_CACHE_HOME="$R/cache" \
     XDG_DATA_HOME="$R/data" \
     DYLD_INSERT_LIBRARIES="$SHIM_DYLIB" \
+    BHK_WINDOW_FILE="$R/window-size" \
     BHK_PREFS_SUFFIX="$RUN" \
     LOGOS_NO_SCHEME_REGISTER=1 \
     QT_FORCE_STDERR_LOGGING=1 \
