@@ -36,14 +36,14 @@ port_listening() {
 
 # Exact "--user-dir $R/user" match; flag and dir are passed separately so awk never matches its own argv.
 run_pids() {
+  # The app (exact "--user-dir $R/user") and its module hosts (logos_host has no --user-dir, but its
+  # paths sit under "$R/user/"). Patterns are passed as awk variables, so awk never matches itself.
   ps -axww -o pid=,args= | awk -v flag="--user-dir" -v dir="$R/user" '
-    BEGIN { d = flag " " dir }
+    BEGIN { d = flag " " dir; sub_ = dir "/" }
     {
       i = index($0, d)
-      if (i > 0) {
-        c = substr($0, i + length(d), 1)
-        if (c == "" || c == " ") print $1
-      }
+      if (i > 0) { c = substr($0, i + length(d), 1); if (c == "" || c == " ") { print $1; next } }
+      if (index($0, sub_) > 0) print $1
     }'
 }
 
