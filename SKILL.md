@@ -305,6 +305,8 @@ $S/mac/bc-run-mac.sh stop                     # leaves .bhk-$RUN test domains (n
 $S/mac/check-isolation.sh check               # verify UNCHANGED (exit 1 on any leak) + list test domains & $R/home/Library
 ```
 
+**No window at all:** `OFFSCREEN=1 bc-run-mac.sh start` uses Qt's offscreen platform. Clicks, `list`, screenshots and `app-audit.mjs` work, but icons (`LogosIcon`, which tints through `MultiEffect`) draw blank and the Mac title-bar strip is wrong, so use the normal window for films and anything about how icons look.
+
 ## Done means
 You looked at the screenshots, the audit is clean (or every finding is explained), the run is
 stopped, and anything only a human can check (real touch, real GNOME focus, look and feel) is

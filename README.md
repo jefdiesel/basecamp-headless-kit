@@ -129,6 +129,8 @@ $S/mac/bc-run-mac.sh stop                      # leaves .bhk-$RUN test domains (
 $S/mac/check-isolation.sh check                # exit 1 on any CHANGED; lists test domains + $R/home/Library
 ```
 
+**No window at all:** `OFFSCREEN=1 bc-run-mac.sh start` uses Qt's offscreen platform. Clicks, `list`, screenshots and `app-audit.mjs` work, but icons (`LogosIcon`, which tints through `MultiEffect`) draw blank and the Mac title-bar strip is wrong, so use the normal window for films and anything about how icons look.
+
 ## Use it from Claude Code
 
 `SKILL.md` is a Claude Code skill. Link the kit into your skills folder and the agent loads it when you ask it

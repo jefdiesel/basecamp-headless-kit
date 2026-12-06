@@ -12,6 +12,8 @@
 #   HEADLESS_ROOT=<dir>  where runs and prefs-shim.dylib live (default $TMPDIR/basecamp-headless)
 #   CONF="…"       optional extra INI lines (macOS native QSettings uses .plist, so INI CONF may not apply)
 #   ENV="K=V …"    extra environment for Basecamp (e.g. BHK_PREFS_DEBUG=1)
+#   OFFSCREEN=1   no window at all (Qt offscreen): clicks, screenshots and audits work, but icons draw
+#                 blank and the title bar strip is wrong, so not for films (tested 2026-12-06, macOS 15)
 # No sway and no NOTIFY=1 on macOS. Bash 3.2 compatible (/bin/bash on macOS).
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -147,6 +149,7 @@ start|restart)
     QT_FORCE_STDERR_LOGGING=1 \
     LOGOS_INSTANCE_ID="$INSTANCE_ID" \
     QML_INSPECTOR_PORT="$PORT" \
+    ${OFFSCREEN:+QT_QPA_PLATFORM=offscreen} \
     ${ENV:-} \
     "$BIN" --user-dir "$R/user" --new-instance > "$R/run.log" 2>&1 < /dev/null &
   APP_PID=$!
