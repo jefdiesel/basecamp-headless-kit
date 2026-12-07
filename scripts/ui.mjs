@@ -30,6 +30,10 @@ const evalOn = async (id, expression) => {
   if (r.error) throw new Error(r.error);
   return r.result !== undefined ? r.result : r;
 };
+// "Visible" means on screen: QML visible, not transparent, its window not hidden, and its centre inside the window
+// and inside every clipping parent (a scrolled-out list row is not on screen). Basecamp hosts each section in
+// its own widget, and a hidden section keeps visible === true; only its window's visibility drops to 0.
+const ON_SCREEN = '(function(){ if (!(this.visible === true && this.opacity > 0)) return false; var w = this.Window ? this.Window.window : null; if (w && w.visibility === 0) return false; var cx = this.width / 2, cy = this.height / 2; if (w) { var p = this.mapToItem(null, cx, cy); if (p.x < 0 || p.y < 0 || p.x > this.Window.width || p.y > this.Window.height) return false; } for (var a = this.parent; a; a = a.parent) { if (a.clip) { var q = this.mapToItem(a, cx, cy); if (q.x < 0 || q.y < 0 || q.x > a.width || q.y > a.height) return false; } } return true }).call(this)';
 const firstVisible = async (sel) => {
   // "name%text": the first visible match whose text is exactly `text` (an account row by name).
   const pc = sel.indexOf("%");
@@ -37,7 +41,7 @@ const firstVisible = async (sel) => {
     const nm = sel.slice(0, pc), want = sel.slice(pc + 1);
     for (const m of (await app.findByProperty("objectName", nm)).matches || []) {
       try {
-        if ((await evalOn(m.id, "visible")) === true && (await evalOn(m.id, "String(text)")) === want) return m.id;
+        if ((await evalOn(m.id, ON_SCREEN)) === true && (await evalOn(m.id, "String(text)")) === want) return m.id;
       } catch { /* not an Item */ }
     }
     throw new Error(`no visible ${nm} with text ${want}`);
@@ -49,7 +53,7 @@ const firstVisible = async (sel) => {
   const ms = (await app.findByProperty("objectName", name)).matches || [];
   for (const m of ms) {
     try {
-      if ((await evalOn(m.id, "visible")) === true) { if (skip === 0) return m.id; skip--; }
+      if ((await evalOn(m.id, ON_SCREEN)) === true) { if (skip === 0) return m.id; skip--; }
     } catch { /* not an Item */ }
   }
   if (at > 0) throw new Error(`no visible match ${sel}`);

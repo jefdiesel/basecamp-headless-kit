@@ -1,0 +1,76 @@
+# profile: fresh
+# size: 1280 800
+# Fresh install, advanced setup: Welcome -> Advanced setup -> Downloads (Back/forward, untick/re-tick
+# Logos Storage) -> Continue -> Logos Storage step -> Start Basecamp -> home screen.
+# The Logos Storage step starts a real storage node in the test copy (needs the network, up to 90 s).
+step Welcome screen
+expectvisible onboardingWelcome
+expect onboardingPages :: currentIndex === 0
+shot welcome
+
+step Advanced setup opens the Downloads step
+click onboardingCustomSetupButton
+expectvisible onboardingDownloadsStep
+expectgone onboardingWelcome
+expect onboardingPages :: currentIndex === 1
+expectvisible onboardingGithubCard
+expectvisible onboardingStorageCard
+expect onboardingGithubCard :: selected === true
+expect onboardingStorageCard :: selected === true
+expect onboardingDownloadsAdvanceButton :: text === "Continue"
+expectvisible onboardingDownloadsBackButton
+shot downloads
+
+step Back returns to Welcome
+click onboardingDownloadsBackButton
+expectvisible onboardingWelcome
+expectgone onboardingDownloadsStep
+expect onboardingPages :: currentIndex === 0
+
+step Advanced setup again lands on Downloads
+click onboardingCustomSetupButton
+expectvisible onboardingDownloadsStep
+expectgone onboardingWelcome
+expect onboardingPages :: currentIndex === 1
+
+step Untick Logos Storage: card unselected, button becomes Start Basecamp
+click onboardingStorageCard
+expect onboardingStorageCard :: selected === false
+expect onboardingGithubCard :: selected === true
+expect onboardingDownloadsAdvanceButton :: text === "Start Basecamp"
+shot storage-unticked
+
+step Re-tick Logos Storage: card selected, button is Continue again
+click onboardingStorageCard
+expect onboardingStorageCard :: selected === true
+expect onboardingDownloadsAdvanceButton :: text === "Continue"
+shot storage-reticked
+
+step Continue opens the Logos Storage step
+click onboardingDownloadsAdvanceButton
+expectvisible onboardingStorageStep
+expectgone onboardingDownloadsStep
+expect onboardingPages :: currentIndex === 2
+expectvisible onboardingStorageStatus
+shot storage-step
+
+step Storage step finishes with the node running and offers Start Basecamp
+# needs the network; the step gives up after 90 s (status 'failed' fails this journey)
+timeout 150000
+expect onboardingStorageAdvanceButton :: text === "Start Basecamp"
+expect onboardingStorageStep :: status === "running"
+expectvisible onboardingStorageRunningIcon
+timeout 15000
+shot storage-done
+
+step Start Basecamp lands on the home screen
+click onboardingStorageAdvanceButton
+expectgone onboardingView
+expectgone onboardingStorageStep
+expectvisible welcomePage.greeting
+expectvisible welcomePage.discoverApplications
+expectvisible sidebar.section.1
+expectvisible sidebar.section.2
+expectvisible sidebar.section.3
+expecteval backend.currentActiveSectionIndex === 0
+shot home
