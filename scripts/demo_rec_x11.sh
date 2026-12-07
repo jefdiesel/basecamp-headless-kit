@@ -19,7 +19,7 @@ start)
   N=$2
   on "mkdir -p $R; rm -f $R/$N.mkv; nohup ffmpeg -v error -y -f x11grab -draw_mouse 0 -framerate 10 -video_size $SIZE -i $DISP+0,0 -copyts -c:v libx264 -preset ultrafast -crf 16 $R/$N.mkv > $R/$N.log 2>&1 < /dev/null & echo \$! > $R/$N.pid"
   sleep 1.0
-  date +%s%N > "$D/$N.t0"
+  now_ns > "$D/$N.t0"
   echo "recording $N" ;;
 stop)
   N=$2

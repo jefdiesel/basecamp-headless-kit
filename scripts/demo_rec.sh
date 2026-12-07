@@ -12,17 +12,17 @@ D=${DEMO_OUT:-$PWD}; X=${SWAY_DIR:-$HEADLESS_ROOT/headless-ui}/xdg
 case "$1" in
 start)
   N=$2; G=${3:-20,20 1280x800}; rm -rf "$D/$N.frames"; mkdir -p "$D/$N.frames"; rm -f "$D/$N.stop" "$D/$N.times"
-  date +%s%N > "$D/$N.t0"
+  now_ns > "$D/$N.t0"
   ( i=0; while [ ! -e "$D/$N.stop" ]; do
-      t=$(date +%s%N); f="$D/$N.frames/$(printf %06d $i).png"
+      t=$(now_ns); f="$D/$N.frames/$(printf %06d $i).png"
       if env XDG_RUNTIME_DIR=$X WAYLAND_DISPLAY=wayland-1 grim -g "$G" -l 1 "$f" 2>/dev/null; then
         echo "$i $t" >> "$D/$N.times"; i=$((i+1))
       fi
-      dt=$(( (100000000 - ($(date +%s%N) - t)) / 1000000 )); [ $dt -gt 0 ] && sleep 0.$(printf %03d $dt)
+      dt=$(( (100000000 - ($(now_ns) - t)) / 1000000 )); [ $dt -gt 0 ] && sleep 0.$(printf %03d $dt)
     done ) > /dev/null 2>&1 &
   echo $! > "$D/$N.pid"; echo "recording $N ($G)" ;;
 stop)
-  N=$2; touch "$D/$N.stop"; sleep 0.5; END=$(date +%s%N)
+  N=$2; touch "$D/$N.stop"; sleep 0.5; END=$(now_ns)
   # ffconcat list: frame k lasts until frame k+1 was taken (the last one until stop); the first starts at t0.
   python3 - "$D/$N" "$END" <<'PY'
 import sys
